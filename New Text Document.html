@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mô Phỏng Điện Phân Nóng Chảy Al2O3</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f1f5f9; margin: 0; padding: 0; height: 100vh; overflow: hidden;}
+        
+        .btn-step {
+            width: 100%;
+            text-align: left;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .btn-inactive { background-color: #f8fafc; color: #64748b; border: 1px solid #e2e8f0; }
+        .btn-active-green { background-color: #10b981; color: white; border: none; box-shadow: 0 4px 6px rgba(16, 185, 129, 0.3);}
+        .btn-active-orange { background-color: #f59e0b; color: white; border: none; box-shadow: 0 4px 6px rgba(245, 158, 11, 0.3); animation: pulse 2s infinite;}
+        .btn-active-blue { background-color: #3b82f6; color: white; border: none; box-shadow: 0 4px 6px rgba(59, 130, 246, 0.3);}
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+        }
+
+        .knowledge-card { background: white; border-radius: 12px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); margin-bottom: 12px; border-left: 4px solid #e2e8f0;}
+        .knowledge-card.active { border-left-color: #f59e0b; background-color: #fffbeb;}
+        
+        canvas {
+            background-color: white;
+            border-radius: 12px;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.05);
+        }
+
+        .layout-grid {
+            display: grid;
+            grid-template-columns: 260px 1fr 340px;
+            gap: 24px;
+            height: calc(100vh - 90px);
+            padding: 0 24px;
+        }
+
+        /* Tùy chỉnh thanh cuộn cho gọn gàng */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #f8fafc; border-radius: 8px;}
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="flex flex-col text-gray-800">
+
+    <!-- Header -->
+    <header class="h-20 flex items-center justify-center bg-white shadow-sm z-10">
+        <h1 class="text-3xl font-extrabold text-orange-500 tracking-wide uppercase">Sơ đồ thùng điện phân Al₂O₃ nóng chảy</h1>
+    </header>
+
+    <!-- Main Content -->
+    <div class="layout-grid mt-6">
+        
+        <!-- Left Panel: Controls -->
+        <div class="flex flex-col gap-3 bg-white p-4 rounded-xl shadow-sm border border-gray-100 overflow-y-auto">
+            <h2 class="text-sm font-bold text-gray-500 uppercase tracking-wider mb-2">Bảng điều khiển</h2>
+            
+            <button id="btn-step-1" class="btn-step btn-inactive" onclick="setSimState(1)">
+                <i class="fas fa-power-off"></i> 1. Khởi động hệ thống
+            </button>
+            <button id="btn-step-2" class="btn-step btn-inactive" onclick="setSimState(2)">
+                <i class="fas fa-fill-drip"></i> 2. Nạp nguyên liệu
+            </button>
+            <button id="btn-step-3" class="btn-step btn-inactive" onclick="setSimState(3)">
+                <i class="fas fa-fire"></i> 3. Gia nhiệt nóng chảy
+            </button>
+            <button id="btn-step-4" class="btn-step btn-inactive" onclick="setSimState(4)">
+                <i class="fas fa-bolt"></i> 4. Bắt đầu Điện phân
+            </button>
+            <button id="btn-step-5" class="btn-step btn-inactive" onclick="setSimState(5)">
+                <i class="fas fa-tint"></i> 5. Tháo nhôm lỏng
+            </button>
+
+            <div class="mt-auto pt-4 border-t border-gray-100">
+                <p class="text-xs text-gray-400 mb-2">Tốc độ mô phỏng</p>
+                <input type="range" id="speedSlider" min="0.5" max="3" step="0.5" value="1" class="w-full h-1 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+            </div>
+            
+            <div class="flex justify-between items-center mt-2 border-t border-gray-100 pt-3">
+                <button id="btnMusic" class="text-sm text-gray-500 hover:text-blue-500 transition flex items-center gap-2">
+                    <i class="fas fa-volume-mute"></i> Nhạc nền
+                </button>
+                <button class="text-sm text-gray-500 hover:text-red-500 transition flex items-center gap-2" onclick="resetSim()">
+                    <i class="fas fa-redo"></i> Đặt lại
+                </button>
+            </div>
+        </div>
+
+        <!-- Center Panel: Canvas -->
+        <div class="relative w-full h-full flex items-center justify-center bg-white rounded-xl p-2 border border-gray-200 shadow-sm overflow-hidden">
+            <canvas id="simCanvas" width="1000" height="650"></canvas>
+        </div>
+
+        <!-- Right Panel: Knowledge Base -->
+        <div class="flex flex-col bg-white p-4 rounded-xl shadow-sm border border-gray-100 overflow-y-auto">
+            <h2 class="text-lg font-bold text-emerald-600 mb-4 flex items-center gap-2">
+                <i class="fas fa-edit"></i> Cơ chế Điện phân
+            </h2>
+
+            <div id="card-1" class="knowledge-card">
+                <p class="font-semibold text-sm mb-2 text-gray-700">1. Quá trình phân li:</p>
+                <div class="bg-gray-50 p-3 rounded border text-center font-mono text-blue-800 font-bold">
+                    Al₂O₃ → 2Al³⁺ + 3O²⁻
+                </div>
+                <p class="text-xs text-gray-500 mt-2 italic">* Xảy ra ở trạng thái nóng chảy (~900°C nhờ xúc tác Cryolite).</p>
+            </div>
+
+            <div id="card-2" class="knowledge-card">
+                <p class="font-semibold text-sm mb-2 text-blue-700">2. Tại Cathode (-) (Đáy bể):</p>
+                <p class="text-xs text-gray-600 mb-2">Khử ion Nhôm thành kim loại:</p>
+                <div class="bg-blue-50 p-3 rounded border border-blue-100 text-center font-mono text-blue-900 font-bold">
+                    Al³⁺ + 3e → Al
+                </div>
+                <p class="text-xs text-gray-500 mt-2 italic">* Nhôm lỏng nặng hơn chìm xuống đáy.</p>
+            </div>
+
+            <div id="card-3" class="knowledge-card">
+                <p class="font-semibold text-sm mb-2 text-red-700">3. Tại Anode (+) (Than chì):</p>
+                <p class="text-xs text-gray-600 mb-2">Oxi hóa ion oxide:</p>
+                <div class="bg-red-50 p-3 rounded border border-red-100 text-center font-mono text-red-900 font-bold mb-2">
+                    2O²⁻ → O₂ + 4e
+                </div>
+                <p class="text-xs text-gray-600 mb-1">Khí O₂ sinh ra đốt cháy cực dương:</p>
+                <div class="bg-gray-100 p-2 rounded text-center font-mono text-gray-800 text-sm">
+                    C + O₂ → CO₂<br>
+                    2C + O₂ → 2CO
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // ---- TRẠNG THÁI MÔ PHỎNG ----
+        // 0: Khởi tạo, 1: Check HT, 2: Nạp, 3: Nóng chảy, 4: Điện phân, 5: Tháo nhôm
+        let currentState = 0; 
+        let animationId;
+        
+        // ---- XỬ LÝ NHẠC NỀN BẰNG WEB AUDIO API (SYNTHESIZER) ----
+        // Lập trình trực tiếp bản Canon in D để không bao giờ bị lỗi tải mạng/CORS
+        class CanonInDBox {
+            constructor() {
+                this.ctx = null;
+                this.isPlaying = false;
+                this.timer = null;
+                this.step = 0;
+                this.nextTime = 0;
+                this.tempo = 0.35; // Tốc độ nhịp (0.35s/nốt)
+                
+                // Tần số các nốt nhạc (Hz)
+                this.F = {
+                    'D3':146.83, 'F#3':185.00, 'G3':196.00, 'A3':220.00, 'B3':246.94, 'C#4':277.18,
+                    'D4':293.66, 'E4':329.63, 'F#4':369.99, 'G4':392.00, 'A4':440.00, 'B4':493.88
+                };
+                
+                // Chuỗi giai điệu Canon in D (Arpeggio)
+                this.pattern = [
+                    ['D3','A3','D4','F#4'], // Hợp âm D
+                    ['A3','E4','A4','C#4'], // Hợp âm A
+                    ['B3','F#4','B4','D4'], // Hợp âm Bm
+                    ['F#3','C#4','F#4','A4'], // Hợp âm F#m
+                    ['G3','D4','G4','B4'],  // Hợp âm G
+                    ['D3','A3','D4','F#4'], // Hợp âm D
+                    ['G3','D4','G4','B4'],  // Hợp âm G
+                    ['A3','E4','A4','C#4']  // Hợp âm A
+                ];
+            }
+
+            init() {
+                if(!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+
+            playNote(freq, time, isBass) {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine'; // Âm thanh tròn, êm ái như hộp nhạc
+                osc.frequency.value = freq;
+                
+                // Hiệu ứng mờ dần (Fade out)
+                gain.gain.setValueAtTime(0, time);
+                gain.gain.linearRampToValueAtTime(isBass ? 0.3 : 0.15, time + 0.05); // Âm lượng bass to hơn chút
+                gain.gain.exponentialRampToValueAtTime(0.001, time + 2.0); // Ngân vang 2 giây
+                
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(time);
+                osc.stop(time + 2.5);
+            }
+
+            schedule() {
+                if(!this.isPlaying) return;
+                // Lên lịch trước 1.5 giây để không bị giật lag nếu đổi tab
+                while(this.nextTime < this.ctx.currentTime + 1.5) {
+                    let chord = Math.floor(this.step / 4) % 8;
+                    let noteIdx = this.step % 4;
+                    let freq = this.F[this.pattern[chord][noteIdx]];
+                    
+                    if(freq) this.playNote(freq, this.nextTime, false);
+                    
+                    // Thêm nốt đệm Bass ở nhịp đầu của mỗi hợp âm
+                    if (noteIdx === 0) {
+                       this.playNote(freq / 2, this.nextTime, true); 
+                    }
+
+                    this.nextTime += this.tempo;
+                    this.step++;
+                }
+            }
+
+            toggle() {
+                this.init();
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+                
+                this.isPlaying = !this.isPlaying;
+                if (this.isPlaying) {
+                    this.nextTime = this.ctx.currentTime + 0.1;
+                    this.schedule(); // Chạy ngay lập tức
+                    this.timer = setInterval(() => this.schedule(), 500); // Lặp kiểm tra duy trì nhạc
+                } else {
+                    clearInterval(this.timer);
+                }
+                return this.isPlaying;
+            }
+        }
+
+        const musicBox = new CanonInDBox();
+        const btnMusic = document.getElementById('btnMusic');
+
+        btnMusic.addEventListener('click', () => {
+            const isPlaying = musicBox.toggle();
+            if (isPlaying) {
+                btnMusic.innerHTML = '<i class="fas fa-music"></i> Đang phát Canon in D';
+                btnMusic.classList.remove('text-gray-500', 'text-red-500');
+                btnMusic.classList.add('text-blue-500');
+            } else {
+                btnMusic.innerHTML = '<i class="fas fa-volume-mute"></i> Nhạc nền';
+                btnMusic.classList.remove('text-blue-500', 'text-red-500');
+                btnMusic.classList.add('text-gray-500');
+            }
+        });
+        
+        // ---- THÔNG SỐ VẼ ----
+        const tank = {
+            x: 160, y: 200,
+            w: 680, h: 360,
+            wall: 35,
+            tapY: 480, tapW: 80, tapH: 25
+        };
+
+        let liquidLevel = 500; 
+        let targetLiquidLevel = 260; 
+        let isMelting = false;
+        let meltProgress = 0; 
+        let heatGlow = 0;
+        
+        let alLevel = 0; 
+        let maxAlLevel = 70; 
+        let drainingAl = false; 
+        let alFlowOffset = 0;
+
+        let anodeHeightBase = 220;
+        let currentAnodeHeight = anodeHeightBase;
+
+        let speedMult = 1;
+        let particles = [];
+        let bubbles = [];
+        let powders = [];
+
+        // Lắng nghe thanh trượt
+        document.getElementById('speedSlider').addEventListener('input', (e) => {
+            speedMult = parseFloat(e.target.value);
+        });
+
+        // ---- LỚP ĐỐI TƯỢNG BỘT (Nạp nguyên liệu) ----
+        class Powder {
+            constructor() {
+                const isLeft = Math.random() > 0.5;
+                this.x = isLeft ? tank.x + 40 + Math.random()*20 : tank.x + tank.w - 60 + Math.random()*20;
+                this.y = 110; 
+                this.vy = Math.random() * 5 + 4;
+                this.size = Math.random() * 3 + 1.5;
+                this.active = true;
+            }
+            update() {
+                this.y += this.vy * speedMult;
+                if (this.y >= liquidLevel) {
+                    this.active = false;
+                }
+            }
+            draw() {
+                if (!this.active) return;
+                ctx.fillStyle = 'rgba(241, 245, 249, 0.9)'; 
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // ---- LỚP ĐỐI TƯỢNG ION ----
+        class Particle {
+            constructor(type) {
+                this.type = type; 
+                this.x = tank.x + tank.wall + 20 + Math.random() * (tank.w - tank.wall*2 - 40);
+                
+                // Căn chỉnh quỹ đạo để hạt luôn sinh ra vùng an toàn (không bị lập tức chạm trần hay chạm đáy)
+                let safeTop = 130 + currentAnodeHeight; 
+                let safeBottom = tank.y + tank.h - tank.wall - 50 - alLevel; 
+                if (safeTop >= safeBottom) safeTop = safeBottom - 10;
+                
+                this.y = safeTop + Math.random() * (safeBottom - safeTop);
+                
+                this.vy = (this.type === 'Al' ? 1 : -1) * (Math.random() * 0.8 + 0.4);
+                this.radius = 12;
+                this.active = true;
+                this.wobble = Math.random() * Math.PI * 2;
+            }
+
+            update() {
+                if (!this.active) return; // Luôn cập nhật bất chấp đang ở state 4 hay 5
+
+                this.x += Math.sin(this.wobble) * 0.6 * speedMult;
+                this.y += this.vy * speedMult;
+                this.wobble += 0.08 * speedMult;
+
+                if (this.x < tank.x + tank.wall + this.radius) this.x = tank.x + tank.wall + this.radius;
+                if (this.x > tank.x + tank.w - tank.wall - this.radius) this.x = tank.x + tank.w - tank.wall - this.radius;
+
+                if (this.type === 'Al') {
+                    // Chạm đáy lót nhôm
+                    let bottomY = tank.y + tank.h - tank.wall - ((this.x - tank.x) / tank.w) * 40 - alLevel; 
+                    if (this.y > bottomY - this.radius) {
+                        this.active = false;
+                        if(alLevel < maxAlLevel) alLevel += 0.04 * speedMult;
+                    }
+                } else {
+                    // Chạm Anode
+                    let anodeBottom = 110 + currentAnodeHeight;
+                    if (this.y < anodeBottom + this.radius) {
+                        let hitAnode = false;
+                        for(let i=0; i<5; i++) {
+                            let ax = tank.x + 80 + i * 110;
+                            if (this.x > ax && this.x < ax + 60) {
+                                hitAnode = true; break;
+                            }
+                        }
+                        
+                        if (hitAnode) {
+                            this.active = false;
+                            bubbles.push(new Bubble(this.x, anodeBottom));
+                            if (currentAnodeHeight > 80) currentAnodeHeight -= 0.015 * speedMult;
+                        } else if (this.y < targetLiquidLevel + 10) {
+                            this.active = false;
+                            bubbles.push(new Bubble(this.x, targetLiquidLevel + 10));
+                        }
+                    }
+                }
+            }
+
+            draw() {
+                if (!this.active) return;
+                
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                
+                if (this.type === 'Al') {
+                    let grad = ctx.createRadialGradient(this.x - 3, this.y - 3, 2, this.x, this.y, this.radius);
+                    grad.addColorStop(0, '#ffffff');
+                    grad.addColorStop(0.4, '#93c5fd'); 
+                    grad.addColorStop(1, '#2563eb'); 
+                    ctx.fillStyle = grad;
+                    ctx.fill();
+                    
+                    ctx.shadowColor = '#60a5fa';
+                    ctx.shadowBlur = 8;
+                    ctx.stroke();
+                    ctx.shadowBlur = 0;
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 10px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('3+', this.x, this.y);
+                } else {
+                    let grad = ctx.createRadialGradient(this.x - 3, this.y - 3, 2, this.x, this.y, this.radius);
+                    grad.addColorStop(0, '#ffffff');
+                    grad.addColorStop(0.4, '#fca5a5'); 
+                    grad.addColorStop(1, '#dc2626'); 
+                    ctx.fillStyle = grad;
+                    ctx.fill();
+
+                    ctx.shadowColor = '#f87171';
+                    ctx.shadowBlur = 8;
+                    ctx.stroke();
+                    ctx.shadowBlur = 0;
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 10px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('2-', this.x, this.y);
+                }
+            }
+        }
+
+        class Bubble {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.radius = Math.random() * 5 + 3;
+                this.speed = Math.random() * 2 + 1.5;
+                this.alpha = 1;
+                this.isCO2 = Math.random() > 0.5;
+            }
+            update() {
+                this.y -= this.speed * speedMult;
+                this.x += (Math.random() - 0.5) * 1.5; 
+                if (this.y < targetLiquidLevel - 30) {
+                    this.alpha -= 0.05 * speedMult;
+                }
+            }
+            draw() {
+                if (this.alpha <= 0) return;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 255, 255, ${this.alpha * 0.5})`;
+                ctx.fill();
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = `rgba(148, 163, 184, ${this.alpha})`;
+                ctx.stroke();
+
+                if (this.radius > 5) {
+                    ctx.fillStyle = `rgba(51, 65, 85, ${this.alpha})`;
+                    ctx.font = '9px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(this.isCO2 ? 'CO₂' : 'CO', this.x, this.y - this.radius - 5);
+                }
+            }
+        }
+
+        // ---- HÀM VẼ CHÚ THÍCH TRỰC QUAN ----
+        function drawLabel(text, textX, textY, targetX, targetY, align = 'center', theme = 'neutral') {
+            const themes = {
+                'anode': { border: '#ef4444', text: '#b91c1c', bg: '#fef2f2', line: '#fca5a5' },
+                'cathode': { border: '#3b82f6', text: '#1d4ed8', bg: '#eff6ff', line: '#93c5fd' },
+                'neutral': { border: '#94a3b8', text: '#475569', bg: '#f8fafc', line: '#cbd5e1' },
+                'melt': { border: '#f59e0b', text: '#b45309', bg: '#fffbeb', line: '#fcd34d' },
+                'product': { border: '#10b981', text: '#047857', bg: '#ecfdf5', line: '#6ee7b7' }
+            };
+            const t = themes[theme] || themes['neutral'];
+
+            ctx.font = 'bold 13px "Segoe UI", Arial, sans-serif';
+            let textWidth = ctx.measureText(text).width;
+            let padX = 12, padY = 8;
+            let boxW = textWidth + padX * 2;
+            let boxH = 28;
+            
+            let boxX = align === 'center' ? textX - textWidth/2 - padX : (align === 'left' ? textX : textX - boxW);
+            let boxY = textY - boxH/2;
+
+            let lineStartX = align === 'center' ? boxX + boxW/2 : (align === 'left' ? boxX : boxX + boxW);
+            let lineStartY = boxY + boxH/2;
+
+            ctx.beginPath();
+            ctx.moveTo(lineStartX, lineStartY);
+            ctx.lineTo(targetX, targetY);
+            ctx.strokeStyle = t.line;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 4]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            
+            ctx.beginPath();
+            ctx.arc(targetX, targetY, 4, 0, Math.PI*2);
+            ctx.fillStyle = t.border;
+            ctx.fill();
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = '#fff';
+            ctx.stroke();
+
+            ctx.fillStyle = t.bg;
+            ctx.strokeStyle = t.border;
+            ctx.lineWidth = 1.5;
+            
+            ctx.beginPath();
+            let r = 6;
+            ctx.moveTo(boxX + r, boxY);
+            ctx.lineTo(boxX + boxW - r, boxY);
+            ctx.quadraticCurveTo(boxX + boxW, boxY, boxX + boxW, boxY + r);
+            ctx.lineTo(boxX + boxW, boxY + boxH - r);
+            ctx.quadraticCurveTo(boxX + boxW, boxY + boxH, boxX + boxW - r, boxY + boxH);
+            ctx.lineTo(boxX + r, boxY + boxH);
+            ctx.quadraticCurveTo(boxX, boxY + boxH, boxX, boxY + boxH - r);
+            ctx.lineTo(boxX, boxY + r);
+            ctx.quadraticCurveTo(boxX, boxY, boxX + r, boxY);
+            ctx.closePath();
+            
+            ctx.shadowColor = 'rgba(0,0,0,0.05)';
+            ctx.shadowBlur = 4;
+            ctx.shadowOffsetY = 2;
+            ctx.fill();
+            ctx.shadowBlur = 0; 
+            ctx.shadowOffsetY = 0;
+            ctx.stroke();
+
+            ctx.fillStyle = t.text;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, boxX + boxW/2, boxY + boxH/2 + 1); 
+        }
+
+        function drawScene() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 1. Vỏ ngoài thùng
+            let shellGrad = ctx.createLinearGradient(tank.x, 0, tank.x + tank.w, 0);
+            shellGrad.addColorStop(0, '#064e3b');
+            shellGrad.addColorStop(0.5, '#10b981');
+            shellGrad.addColorStop(1, '#064e3b');
+            
+            ctx.fillStyle = shellGrad; 
+            ctx.beginPath();
+            ctx.moveTo(tank.x, tank.y);
+            ctx.lineTo(tank.x + tank.wall, tank.y);
+            ctx.lineTo(tank.x + tank.wall, tank.y + tank.h - tank.wall);
+            ctx.lineTo(tank.x + tank.w - tank.wall, tank.y + tank.h - tank.wall - 40); 
+            ctx.lineTo(tank.x + tank.w, tank.y + tank.h - tank.wall - 40);
+            ctx.lineTo(tank.x + tank.w, tank.tapY + tank.tapH);
+            ctx.lineTo(tank.x + tank.w + tank.tapW, tank.tapY + tank.tapH);
+            ctx.lineTo(tank.x + tank.w + tank.tapW, tank.tapY - 10);
+            ctx.lineTo(tank.x + tank.w, tank.tapY - 10);
+            ctx.lineTo(tank.x + tank.w, tank.y);
+            ctx.lineTo(tank.x + tank.w + tank.wall, tank.y);
+            ctx.lineTo(tank.x + tank.w + tank.wall, tank.y + tank.h);
+            ctx.lineTo(tank.x, tank.y + tank.h);
+            ctx.closePath();
+            
+            ctx.shadowColor = 'rgba(0,0,0,0.3)';
+            ctx.shadowBlur = 15;
+            ctx.fill();
+            ctx.shadowBlur = 0; 
+
+            // 2. Lớp lót Than chì
+            let cathodeGrad = ctx.createLinearGradient(tank.x, tank.y, tank.x + tank.w, tank.y + tank.h);
+            cathodeGrad.addColorStop(0, '#374151');
+            cathodeGrad.addColorStop(0.5, '#111827');
+            cathodeGrad.addColorStop(1, '#030712');
+
+            ctx.fillStyle = cathodeGrad; 
+            ctx.beginPath();
+            ctx.moveTo(tank.x + tank.wall, tank.y + 20);
+            ctx.lineTo(tank.x + tank.wall + 25, tank.y + 20);
+            ctx.lineTo(tank.x + tank.wall + 25, tank.y + tank.h - tank.wall - 25);
+            ctx.lineTo(tank.x + tank.w - tank.wall - 25, tank.y + tank.h - tank.wall - 65);
+            ctx.lineTo(tank.x + tank.w, tank.y + tank.h - tank.wall - 65);
+            ctx.lineTo(tank.x + tank.w, tank.tapY);
+            ctx.lineTo(tank.x + tank.w - tank.wall - 25, tank.tapY);
+            ctx.lineTo(tank.x + tank.w - tank.wall - 25, tank.y + 20);
+            ctx.lineTo(tank.x + tank.w - tank.wall, tank.y + 20);
+            ctx.lineTo(tank.x + tank.w - tank.wall, tank.y + tank.h - tank.wall - 40);
+            ctx.lineTo(tank.x + tank.wall, tank.y + tank.h - tank.wall);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.strokeStyle = '#4b5563';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for(let i=0; i<tank.w; i+=40) {
+                if(i > 60 && i < tank.w - 60) {
+                    ctx.moveTo(tank.x + i, tank.y + tank.h - tank.wall - 10);
+                    ctx.lineTo(tank.x + i, tank.y + tank.h - 5);
+                }
+            }
+            ctx.stroke();
+
+            // 3. Chất lỏng
+            if (liquidLevel < 500) {
+                let meltGrad = ctx.createLinearGradient(0, targetLiquidLevel, 0, tank.y + tank.h);
+                
+                let r1 = Math.floor(226 + (252 - 226) * meltProgress);
+                let g1 = Math.floor(232 + (165 - 232) * meltProgress);
+                let b1 = Math.floor(240 + (10 - 240) * meltProgress);
+                meltGrad.addColorStop(0, `rgb(${r1}, ${g1}, ${b1})`);
+
+                let r2 = Math.floor(203 + (217 - 203) * meltProgress);
+                let g2 = Math.floor(213 + (119 - 213) * meltProgress);
+                let b2 = Math.floor(225 + (6 - 225) * meltProgress);
+                meltGrad.addColorStop(1, `rgb(${r2}, ${g2}, ${b2})`);
+                
+                ctx.fillStyle = meltGrad;
+                
+                if(meltProgress > 0.5) {
+                    ctx.shadowColor = 'rgba(245, 158, 11, 0.8)';
+                    ctx.shadowBlur = heatGlow;
+                }
+
+                ctx.beginPath();
+                let waveOffset = (currentState === 4) ? Math.sin(Date.now()/200)*3 : 0;
+                
+                ctx.moveTo(tank.x + tank.wall + 25, liquidLevel + waveOffset);
+                ctx.lineTo(tank.x + tank.w - tank.wall - 25, liquidLevel - waveOffset);
+                
+                let rightAlY = tank.y + tank.h - tank.wall - 65 - alLevel;
+                let leftAlY = tank.y + tank.h - tank.wall - 25 - alLevel;
+                ctx.lineTo(tank.x + tank.w - tank.wall - 25, rightAlY);
+                ctx.lineTo(tank.x + tank.wall + 25, leftAlY);
+                ctx.closePath();
+                ctx.fill();
+                ctx.shadowBlur = 0; 
+            }
+
+            powders.forEach(p => p.draw());
+
+            // 4. Lớp Nhôm nóng chảy ở đáy
+            if (alLevel > 0) {
+                let alGrad = ctx.createLinearGradient(0, tank.y + tank.h - tank.wall - 65 - maxAlLevel, 0, tank.y + tank.h);
+                alGrad.addColorStop(0, '#f1f5f9'); 
+                alGrad.addColorStop(0.3, '#94a3b8'); 
+                alGrad.addColorStop(1, '#475569'); 
+
+                ctx.fillStyle = alGrad;
+                ctx.beginPath();
+                let rightAlY = tank.y + tank.h - tank.wall - 65 - alLevel;
+                let leftAlY = tank.y + tank.h - tank.wall - 25 - alLevel;
+                
+                ctx.moveTo(tank.x + tank.wall + 25, leftAlY);
+                ctx.lineTo(tank.x + tank.w - tank.wall - 25, rightAlY);
+                ctx.lineTo(tank.x + tank.w - tank.wall - 25, tank.y + tank.h - tank.wall - 65);
+                ctx.lineTo(tank.x + tank.wall + 25, tank.y + tank.h - tank.wall - 25);
+                ctx.closePath();
+                ctx.fill();
+                
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(tank.x + tank.wall + 25, leftAlY);
+                ctx.lineTo(tank.x + tank.w - tank.wall - 25, rightAlY);
+                ctx.stroke();
+            }
+
+            if (!drainingAl) {
+                let tapGrad = ctx.createLinearGradient(tank.x + tank.w + tank.tapW - 20, 0, tank.x + tank.w + tank.tapW, 0);
+                tapGrad.addColorStop(0, '#064e3b');
+                tapGrad.addColorStop(1, '#022c22');
+                ctx.fillStyle = tapGrad; 
+                ctx.fillRect(tank.x + tank.w + tank.tapW - 20, tank.tapY - 5, 20, tank.tapH + 10);
+            }
+
+            if (drainingAl && alLevel > 0) {
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillRect(tank.x + tank.w - 20, tank.tapY + 2, tank.tapW + 20, tank.tapH - 4);
+                ctx.beginPath();
+                let flowW = 16;
+                let startX = tank.x + tank.w + tank.tapW - flowW;
+                ctx.moveTo(startX, tank.tapY + 2);
+                ctx.lineTo(startX + flowW, tank.tapY + 2);
+                let curve = Math.sin(alFlowOffset) * 4;
+                ctx.quadraticCurveTo(startX + flowW + curve, tank.tapY + 60, startX + flowW - 3, tank.tapY + 150);
+                ctx.lineTo(startX + 3, tank.tapY + 150);
+                ctx.quadraticCurveTo(startX + curve, tank.tapY + 60, startX, tank.tapY + 2);
+                
+                ctx.shadowColor = '#f8fafc';
+                ctx.shadowBlur = 8;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                
+                alFlowOffset += 0.25 * speedMult;
+            }
+            
+            // --- Hệ thống ống nạp liệu ---
+            ctx.fillStyle = '#475569'; 
+            ctx.fillRect(tank.x + 30, 20, 40, 50); 
+            ctx.beginPath();
+            ctx.moveTo(tank.x + 30, 70);
+            ctx.lineTo(tank.x + 70, 70);
+            ctx.lineTo(tank.x + 60, 110); 
+            ctx.lineTo(tank.x + 40, 110);
+            ctx.fill();
+            
+            ctx.fillRect(tank.x + tank.w - 70, 20, 40, 50);
+            ctx.beginPath();
+            ctx.moveTo(tank.x + tank.w - 70, 70);
+            ctx.lineTo(tank.x + tank.w - 30, 70);
+            ctx.lineTo(tank.x + tank.w - 40, 110);
+            ctx.lineTo(tank.x + tank.w - 60, 110);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 11px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('Al₂O₃', tank.x + 50, 55);
+            ctx.fillText('Al₂O₃', tank.x + tank.w - 50, 55);
+
+            let busbarGrad = ctx.createLinearGradient(0, 60, 0, 90);
+            busbarGrad.addColorStop(0, '#b45309'); 
+            busbarGrad.addColorStop(0.5, '#f59e0b'); 
+            busbarGrad.addColorStop(1, '#78350f');
+
+            ctx.fillStyle = busbarGrad;
+            ctx.shadowColor = 'rgba(0,0,0,0.4)';
+            ctx.shadowBlur = 5;
+            ctx.fillRect(tank.x - 20, 60, tank.w + 40, 25); 
+            ctx.shadowBlur = 0;
+
+            ctx.fillStyle = '#94a3b8';
+            for(let i=0; i<5; i++) {
+                ctx.fillRect(tank.x + 85 + i*110, 85, 50, 25);
+                ctx.fillStyle = '#475569';
+                ctx.beginPath(); ctx.arc(tank.x + 100 + i*110, 97, 4, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(tank.x + 120 + i*110, 97, 4, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = '#94a3b8'; 
+            }
+
+            for(let i=0; i<5; i++) {
+                let ax = tank.x + 80 + i*110;
+                let ay = 110;
+                let aw = 60;
+                let ah = currentAnodeHeight - 30;
+
+                let anodeGrad = ctx.createLinearGradient(ax, 0, ax + aw, 0);
+                anodeGrad.addColorStop(0, '#1f2937');
+                anodeGrad.addColorStop(0.5, '#374151');
+                anodeGrad.addColorStop(1, '#111827');
+                ctx.fillStyle = anodeGrad;
+
+                ctx.beginPath();
+                ctx.moveTo(ax, ay);
+                ctx.lineTo(ax + aw, ay);
+                
+                if (currentAnodeHeight < anodeHeightBase) {
+                    ctx.lineTo(ax + aw, ay + ah);
+                    let points = 6;
+                    let step = aw / points;
+                    for(let j=points-1; j>=0; j--) {
+                        let jagged = Math.sin(i*10 + j*5 + Date.now()/500) * 4; 
+                        ctx.lineTo(ax + j*step, ay + ah + jagged);
+                    }
+                } else {
+                    ctx.lineTo(ax + aw, ay + ah);
+                    ctx.lineTo(ax, ay + ah);
+                }
+
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            if (currentState === 4) {
+                ctx.strokeStyle = 'rgba(253, 224, 71, 0.8)'; 
+                ctx.lineWidth = 2;
+                for(let i=0; i<3; i++) {
+                    if(Math.random() > 0.4) {
+                        let ax = tank.x + 80 + Math.floor(Math.random()*5)*110 + Math.random()*60;
+                        let ay = 110 + Math.random()*(currentAnodeHeight - 40);
+                        ctx.beginPath();
+                        ctx.moveTo(ax, ay);
+                        ctx.lineTo(ax + (Math.random()-0.5)*15, ay + (Math.random()-0.5)*15);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            bubbles.forEach(b => b.draw());
+            particles.forEach(p => p.draw());
+
+            // Nhãn Chú Thích
+            drawLabel("Thanh cái dương (+)", tank.x - 15, 45, tank.x + 35, 70, 'right', 'anode');
+            drawLabel("Vỏ thùng thép", tank.x - 15, 240, tank.x + 15, 240, 'right', 'neutral');
+            drawLabel("Cực âm - CATHODE (-)", tank.x - 15, 320, tank.x + 40, 320, 'right', 'cathode');
+            
+            drawLabel("Cực dương - ANODE (+)", tank.x + tank.w + 15, 150, tank.x + tank.w - 50, 160, 'left', 'anode');
+            
+            if (currentState >= 2) {
+                drawLabel("Hỗn hợp nóng chảy", tank.x + tank.w + 15, 280, tank.x + tank.w - 100, Math.max(300, liquidLevel + 20), 'left', 'melt');
+            }
+            if (alLevel > 0) {
+                drawLabel("Nhôm lỏng (Al)", tank.x + tank.w + 15, 430, tank.x + tank.w - 80, tank.y + tank.h - 40, 'left', 'product');
+            }
+        }
+
+        function loop() {
+            heatGlow = 10 + Math.sin(Date.now()/150)*8;
+
+            // Xử lý logic theo State liên tục để chống kẹt
+            if (currentState >= 2 && liquidLevel > targetLiquidLevel) {
+                liquidLevel -= 3 * speedMult;
+                if (Math.random() < 0.9 * speedMult) {
+                    for(let i=0; i<5; i++) powders.push(new Powder());
+                }
+            } 
+            if (currentState >= 3 && meltProgress < 1) {
+                meltProgress += 0.008 * speedMult;
+            }
+            if (currentState === 4) {
+                if (Math.random() < 0.08 * speedMult) particles.push(new Particle('Al'));
+                if (Math.random() < 0.12 * speedMult) particles.push(new Particle('O'));
+            }
+            if (currentState >= 5) {
+                drainingAl = true;
+                if (alLevel > 0) alLevel -= 0.08 * speedMult;
+                else drainingAl = false;
+            }
+
+            // LUÔN UPDATE các mảng dù ở bất kỳ state nào (tránh bị đơ hạt)
+            powders = powders.filter(p => p.active);
+            powders.forEach(p => p.update());
+
+            particles = particles.filter(p => p.active);
+            particles.forEach(p => p.update());
+
+            bubbles = bubbles.filter(b => b.alpha > 0);
+            bubbles.forEach(b => b.update());
+
+            drawScene();
+            animationId = requestAnimationFrame(loop);
+        }
+
+        function updateUI() {
+            for(let i=1; i<=5; i++) {
+                let btn = document.getElementById('btn-step-'+i);
+                btn.className = 'btn-step btn-inactive';
+            }
+            document.querySelectorAll('.knowledge-card').forEach(el => el.classList.remove('active'));
+
+            if (currentState === 1) {
+                document.getElementById('btn-step-1').className = 'btn-step btn-active-green';
+            } else if (currentState === 2) {
+                document.getElementById('btn-step-1').className = 'btn-step btn-active-green';
+                document.getElementById('btn-step-2').className = 'btn-step btn-active-green';
+            } else if (currentState === 3) {
+                document.getElementById('btn-step-1').className = 'btn-step btn-active-green';
+                document.getElementById('btn-step-2').className = 'btn-step btn-active-green';
+                document.getElementById('btn-step-3').className = 'btn-step btn-active-green';
+                document.getElementById('card-1').classList.add('active'); 
+            } else if (currentState === 4) {
+                for(let i=1; i<=3; i++) document.getElementById('btn-step-'+i).className = 'btn-step btn-active-green';
+                document.getElementById('btn-step-4').className = 'btn-step btn-active-orange';
+                document.getElementById('card-2').classList.add('active');
+                document.getElementById('card-3').classList.add('active');
+            } else if (currentState === 5) {
+                for(let i=1; i<=4; i++) document.getElementById('btn-step-'+i).className = 'btn-step btn-active-green';
+                document.getElementById('btn-step-5').className = 'btn-step btn-active-blue';
+            }
+        }
+
+        function setSimState(stateNum) {
+            // Hỗ trợ bấm nhảy cóc (Fast-forward): Tự động điền đầy các điều kiện trước đó
+            if (stateNum >= 3 && liquidLevel > targetLiquidLevel) {
+                liquidLevel = targetLiquidLevel; 
+            }
+            if (stateNum >= 4 && meltProgress < 1) {
+                meltProgress = 1; 
+            }
+
+            currentState = stateNum;
+            updateUI();
+            
+            // Đảm bảo Canvas luôn khởi động ngay khi click vào bất kỳ nút nào
+            if (currentState > 0 && !animationId) {
+                loop(); 
+            }
+        }
+
+        function resetSim() {
+            cancelAnimationFrame(animationId);
+            animationId = null;
+            currentState = 0;
+            liquidLevel = 500;
+            meltProgress = 0;
+            alLevel = 0;
+            drainingAl = false;
+            currentAnodeHeight = anodeHeightBase;
+            particles = [];
+            bubbles = [];
+            powders = [];
+            updateUI();
+            drawScene(); 
+        }
+
+        // Vẽ tĩnh khung nền chờ người dùng thao tác
+        drawScene();
+
+    </script>
+</body>
+</html>
